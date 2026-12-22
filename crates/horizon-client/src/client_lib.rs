@@ -54,6 +54,7 @@ pub mod android_control_assets;
 pub mod android_control_keyboard;
 pub mod android_control_text;
 pub mod android_control_theme;
+pub mod i18n_zh;
 pub mod android_control_ui;
 pub mod beehive;
 pub mod benchmark;
