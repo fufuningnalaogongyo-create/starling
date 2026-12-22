@@ -836,6 +836,8 @@ impl<'a> Ui<'a> {
         if text.is_empty() || width <= 0.0 {
             return String::new();
         }
+        let i18n_owned = crate::i18n_zh::tr_owned(text);
+        let text = i18n_owned.as_str();
         let px = (size * self.density * 4.0).round() / 4.0;
         let max_px = width * self.density;
         with_cache(self.atlas, |cache| {
@@ -1337,6 +1339,8 @@ impl<'a> Ui<'a> {
     // ---- text ----
     /// The advance of `text` in dp.
     pub fn measure(&self, face: Face, size: f32, text: &str) -> f32 {
+        let i18n_owned = crate::i18n_zh::tr_owned(text);
+        let text = i18n_owned.as_str();
         let px = (size * self.density * 4.0).round() / 4.0;
         with_cache(self.atlas, |c| {
             let font = c.fonts.face(face);
@@ -1367,6 +1371,8 @@ impl<'a> Ui<'a> {
         color: u32,
         text: &str,
     ) -> f32 {
+        let i18n_owned = crate::i18n_zh::tr_owned(text);
+        let text = i18n_owned.as_str();
         let px = (size * self.density * 4.0).round() / 4.0;
         let real = color >> 24 != 0;
         let (x0, y0) = (self.px_x(x), self.px_y(y));

@@ -4758,7 +4758,7 @@ impl OptionsUi {
                             0.,
                             0.,
                             150.,
-                            Text::literal("Touch Controls..."),
+                            Text::literal("触控操作…"),
                             Act::Push(Page::Touch),
                         ),
                         Some(button(
@@ -4810,7 +4810,7 @@ impl OptionsUi {
                         0.,
                         0.,
                         150.,
-                        Text::literal("Bedrock Inventory: ").append(on_off(s.bedrock_inventory)),
+                        Text::literal("基岩版物品栏：").append(on_off(s.bedrock_inventory)),
                         Act::BedrockInventory,
                     ),
                     Some(if android {

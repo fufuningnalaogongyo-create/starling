@@ -449,10 +449,10 @@ pub enum InputSelection {
 impl InputSelection {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Auto => "Auto",
-            Self::Touch => "Touch",
-            Self::KeyboardMouse => "Keyboard & Mouse",
-            Self::Controller => "Controller",
+            Self::Auto => "自动",
+            Self::Touch => "触控",
+            Self::KeyboardMouse => "键盘与鼠标",
+            Self::Controller => "手柄",
         }
     }
     pub fn cycle(&mut self, back: bool) {

@@ -24,5 +24,6 @@ static ALLOCATOR: horizon_threads::GameAllocator = horizon_threads::GAME_ALLOCAT
 pub mod game;
 
 pub mod diagnostics;
+pub mod i18n_zh;
 pub mod orb_limits;
 pub mod performance;

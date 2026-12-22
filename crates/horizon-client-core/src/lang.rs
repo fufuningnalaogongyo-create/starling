@@ -32,7 +32,7 @@ pub struct Language {
     bidirectional: bool,
     map: HashMap<String, String>,
 }
-pub const DEFAULT: &str = "en_us";
+pub const DEFAULT: &str = "zh_cn";
 
 static CURRENT: RwLock<Option<Arc<Language>>> = RwLock::new(None);
 /// A language that only the calling thread sees, and the keys it was asked for and did not have

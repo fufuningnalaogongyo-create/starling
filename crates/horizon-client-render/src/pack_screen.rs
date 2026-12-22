@@ -41,14 +41,14 @@ fn phone_game_folder() -> Option<std::path::PathBuf> {
 /// StarlingPreview, StarlingDev): shown from the storage's root, as a file manager does.
 fn phone_drop_info(data: bool, folder: Option<&std::path::Path>) -> String {
     let Some(folder) = folder else {
-        return "In the app's own files: Open Pack Folder to reach them".into();
+        return "在应用自己的文件夹里：点「打开整合包文件夹」查看".into();
     };
     let shown = folder.strip_prefix("/storage/emulated/0").unwrap_or(folder);
     let shown = shown.display();
     if data {
-        format!("Put data packs in {shown}/datapacks, mods in {shown}/horizon-mods")
+        format!("数据包放入 {shown}/datapacks，模组放入 {shown}/horizon-mods")
     } else {
-        format!("Put packs in {shown}/resourcepacks")
+        format!("把资源包放进 {shown}/resourcepacks")
     }
 }
 /// The footer's first button is 150 wide. With a Catalog button the two share that width, a gap
