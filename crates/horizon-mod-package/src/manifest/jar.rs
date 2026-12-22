@@ -20,6 +20,14 @@ struct Fields {
     id: String,
     version: String,
     sha512: String,
+    /// Where a newer desktop Horizon manifest downloads the file from; recorded only here.
+    #[serde(default)]
+    #[allow(dead_code)]
+    url: Option<String>,
+    /// Path prefixes the newer desktop format layers; the whole jar is used here.
+    #[serde(default)]
+    #[allow(dead_code)]
+    take: Option<Vec<String>>,
 }
 
 impl TryFrom<Fields> for JarRef {
@@ -43,6 +51,13 @@ pub struct JarRequirement {
 struct RequirementFields {
     owners: Vec<String>,
     jar: JarRef,
+    /// Newer desktop Horizon fields: accepted so the package reads.
+    #[serde(default)]
+    #[allow(dead_code)]
+    side: Option<super::Side>,
+    #[serde(default)]
+    #[allow(dead_code)]
+    url: Option<String>,
 }
 
 impl TryFrom<RequirementFields> for JarRequirement {

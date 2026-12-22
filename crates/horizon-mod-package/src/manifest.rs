@@ -119,6 +119,82 @@ pub struct Manifest {
     /// Free-form values other mods read through `PackageInfo::property`.
     #[serde(default)]
     pub properties: std::collections::BTreeMap<String, Property>,
+    /// The Java mod a port was made from, so its licence travels with the port.
+    /// Desktop Horizon writes this on ported mods; recorded only, nothing checks it.
+    #[serde(default)]
+    pub ported_from: Option<PortedFrom>,
+    /// Shipped with the game (desktop Horizon's built-in mods carry this).
+    #[serde(default)]
+    pub builtin: bool,
+    #[serde(default = "default_true")]
+    pub default_enabled: bool,
+    /// Legacy settings lines that turn a built-in mod on once.
+    #[serde(default)]
+    pub legacy_enabled_from: Vec<LegacyEnabledFrom>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// `ported_from = { id, version, license, url }`: the original mod as its own metadata names it.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PortedFrom {
+    pub id: String,
+    pub version: String,
+    pub license: String,
+    pub url: String,
+}
+
+/// One legacy settings entry (`{ file = "horizon-extras.txt", key = "mouseTweaks" }`)
+/// that enables a built-in mod once when its settings line has no preference yet.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct LegacyEnabledFrom {
+    /// Plain file name directly inside the game directory.
+    pub file: String,
+    /// Key before `:` in that file.
+    pub key: String,
+}
+
+/// Desktop Horizon's `builtin`/`default_enabled`/`legacy_enabled_from` rules, so a manifest it
+/// wrote reads here as it does there.
+fn validate_builtin_fields(m: &Manifest) -> Result<(), String> {
+    if !m.builtin && !m.default_enabled {
+        return Err(format!("{MANIFEST}: default_enabled requires builtin = true"));
+    }
+    if !m.builtin && !m.legacy_enabled_from.is_empty() {
+        return Err(format!(
+            "{MANIFEST}: legacy_enabled_from requires builtin = true"
+        ));
+    }
+    for entry in &m.legacy_enabled_from {
+        let mut comps = std::path::Path::new(&entry.file).components();
+        let plain_file = matches!(
+            (comps.next(), comps.next()),
+            (Some(std::path::Component::Normal(_)), None)
+        ) && !entry.file.contains('/')
+            && !entry.file.contains('\\');
+        if entry.file.is_empty() || !plain_file {
+            return Err(format!(
+                "{MANIFEST}: legacy_enabled_from.file {:?} must be a plain filename inside the game directory",
+                entry.file
+            ));
+        }
+        if entry.key.is_empty()
+            || entry
+                .key
+                .chars()
+                .any(|c| c == ':' || c.is_whitespace() || c.is_control())
+        {
+            return Err(format!(
+                "{MANIFEST}: legacy_enabled_from.key {:?} must be a non-empty key without ':' or whitespace",
+                entry.key
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The most `[properties]` keys a manifest may declare.
@@ -178,6 +254,12 @@ pub struct DependencyDetails {
     pub version: semver::VersionReq,
     #[serde(default)]
     pub optional: bool,
+    /// Additional Cargo features requested from a native library dependency (desktop Horizon).
+    #[serde(default)]
+    pub features: Vec<String>,
+    /// Cargo enables the library's default features unless explicitly disabled.
+    #[serde(default, rename = "default-features")]
+    pub default_features: Option<bool>,
     /// The installation on which this dependency declaration applies.
     #[serde(default = "both_sides")]
     pub side: Side,
@@ -199,6 +281,8 @@ impl Dependency {
             Self::Version(version) => DependencyDetails {
                 version: version.clone(),
                 optional: false,
+                features: Vec::new(),
+                default_features: None,
                 side: Side::Both,
                 reason: None,
                 url: None,
@@ -278,6 +362,21 @@ pub struct Native {
     /// Slots of published game loops, native only (`mod_api::loops`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub r#loop: Vec<loops::Loop>,
+    // Permissions newer desktop Horizon manifests declare; accepted here so the package reads.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub world_control: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub level_reset: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub level_unload: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub http: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub websocket: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub microphone: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub udp_socket: bool,
 }
 
 /// One declared game internal, as listed in the pinned game's `internals.json`.
@@ -552,6 +651,17 @@ impl Manifest {
             if url.as_ref().is_some_and(|url| !url.starts_with("https://")) {
                 return Err(format!("{MANIFEST}: rule for {id}: url is not https://"));
             }
+        }
+        validate_builtin_fields(&m)?;
+        if m.native.is_none()
+            && let Some((id, _)) = m.dependencies.iter().find(|(_, dependency)| {
+                matches!(dependency, Dependency::Detailed(details)
+                        if !details.features.is_empty() || details.default_features.is_some())
+            })
+        {
+            return Err(format!(
+                "{MANIFEST}: Cargo features for {id} need a [native] mod"
+            ));
         }
         if let Some(mib) = m.wasm_memory_mib
             && !(1..=MAX_WASM_MEMORY_MIB).contains(&mib)
@@ -2253,4 +2363,24 @@ issues = \"http://example.org/issues\"
         assert!(error.contains("unsupported file type"), "{error}");
         std::fs::remove_dir_all(root).unwrap();
     }
+    #[test]
+    fn reads_newer_desktop_horizon_manifest_fields() {
+        // The desktop's built-in mods and its newer ported packages carry these.
+        let builtin = format!(
+            "{EXAMPLE}builtin = true\ndefault_enabled = false\nlegacy_enabled_from = [{{ file = 'horizon-extras.txt', key = 'mouseTweaks' }}]\nported_from = {{ id = 'mouse', version = '1.0', license = 'MIT', url = 'https://example.com' }}\n"
+        );
+        let m = Manifest::parse(&builtin).unwrap();
+        assert!(m.builtin);
+        assert!(!m.default_enabled);
+        assert_eq!(m.legacy_enabled_from.len(), 1);
+        assert_eq!(m.ported_from.unwrap().id, "mouse");
+        let plain = Manifest::parse(EXAMPLE).unwrap();
+        assert!(!plain.builtin && plain.default_enabled);
+        assert!(
+            Manifest::parse(&format!("{EXAMPLE}default_enabled = false\n"))
+                .unwrap_err()
+                .contains("builtin")
+        );
+    }
+
 }
