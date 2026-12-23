@@ -4,6 +4,11 @@ name: build-zoom-wasm
 # so the .hmod matches the API layout and horizon-wasm-std.wasm this game ships.
 on:
   workflow_dispatch:
+  push:
+    branches: [starling]
+    paths:
+      - '.github/workflows/build-zoom-wasm.yml'
+      - 'zoom-build-trigger.txt'
 
 permissions:
   contents: read
