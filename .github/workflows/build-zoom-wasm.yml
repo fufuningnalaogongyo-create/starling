@@ -1,0 +1,77 @@
+name: build-zoom-wasm
+
+# Rebuilds the official Zoom wasm mod against this checkout's own mod API and Rust toolchain,
+# so the .hmod matches the API layout and horizon-wasm-std.wasm this game ships.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zoom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust with wasm std sources
+        run: bash tools/ci/rustup_install.sh --profile minimal --component rust-src --target wasm32-unknown-unknown
+      - name: Build cargo-horizon-mod and generate this checkout's mod API code
+        run: |
+          cargo build --locked -p cargo-horizon-mod
+          cargo build -p horizon-mod-vocab -p horizon-mod-api
+      - name: Build zoom against this checkout's API
+        run: |
+          set -eux
+          SDK_BUILD=bade262391477ff2a668e3ae5ea6ee34f3115035
+          SDK_URL="https://github.com/arismoko/horizon/releases/download/sdk-$SDK_BUILD"
+          WORK="$RUNNER_TEMP/zoom-work"
+          rm -rf "$WORK" && mkdir -p "$WORK"
+          # Official Zoom 3.0.3 source (tag zoom-3.0.3).
+          git clone --filter=blob:none --no-checkout https://github.com/horizon-rust/horizon-mods.git "$WORK/horizon-mods"
+          (
+            cd "$WORK/horizon-mods"
+            git sparse-checkout init --cone
+            git sparse-checkout set native/zoom
+            git checkout afa36342466fd79cdc7705fb24de2e8b050a78fa
+          )
+          cp -r "$WORK/horizon-mods/native/zoom" "$WORK/zoom-src"
+          cd "$WORK/zoom-src"
+          sed -i "s/sdk = \".*\"/sdk = \"$SDK_BUILD\"/" Cargo.toml
+          printf '\n[workspace]\n' >> Cargo.toml
+          # SDK skeleton (pre-generated crate layout), then swap in this checkout's API sources
+          # and the generated code built above from the same sources.
+          mkdir -p .horizon/sdk/api
+          curl -fsSL "$SDK_URL/api-source.tar.xz" -o "$WORK/api-source.tar.xz"
+          tar -xJf "$WORK/api-source.tar.xz" -C .horizon/sdk/api
+          curl -fsSL "$SDK_URL/sdk.json" -o .horizon/sdk/sdk.json
+          echo "$SDK_BUILD" > .horizon/sdk/build
+          for c in horizon-core horizon-mod-api horizon-mod-api-macros horizon-mod-point-shape horizon-mod-runtime horizon-mod-vocab; do
+            rm -rf ".horizon/sdk/api/crates/$c/src"
+            cp -r "$GITHUB_WORKSPACE/crates/$c/src" ".horizon/sdk/api/crates/$c/src"
+          done
+          VOCAB_OUT=$(dirname "$(ls "$GITHUB_WORKSPACE"/target/debug/build/horizon-mod-vocab/*/out/wire_generated.rs | head -1)")
+          API_OUT=$(dirname "$(ls "$GITHUB_WORKSPACE"/target/debug/build/horizon-mod-api/*/out/wire_guest_generated.rs | head -1)")
+          rm -rf .horizon/sdk/api/crates/horizon-mod-vocab/generated .horizon/sdk/api/crates/horizon-mod-api/generated
+          mkdir -p .horizon/sdk/api/crates/horizon-mod-vocab/generated .horizon/sdk/api/crates/horizon-mod-api/generated
+          cp "$VOCAB_OUT"/*.rs .horizon/sdk/api/crates/horizon-mod-vocab/generated/
+          cp "$API_OUT"/*.rs .horizon/sdk/api/crates/horizon-mod-api/generated/
+          # Clear the old [wasm] hash/toolchain fields; the build writes the new ones.
+          python3 - <<'PY'
+          import re
+          p = 'horizon-mod.toml'
+          s = open(p).read()
+          s = re.sub(r'\n\[wasm\]\n(?:[^\[]*)$', '\n', s)
+          open(p, 'w').write(s)
+          PY
+          "$GITHUB_WORKSPACE/target/debug/cargo-horizon-mod" horizon-mod build --wasm
+          mkdir -p "$GITHUB_WORKSPACE/zoom-out"
+          cp target/horizon-mod/*.hmod "$GITHUB_WORKSPACE/zoom-out/"
+          cp horizon-mod.toml "$GITHUB_WORKSPACE/zoom-out/"
+          ls -la "$GITHUB_WORKSPACE/zoom-out"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zoom-wasm-hmod
+          path: zoom-out/
+          if-no-files-found: error
+          retention-days: 30
