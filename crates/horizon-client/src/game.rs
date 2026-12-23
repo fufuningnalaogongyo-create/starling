@@ -11583,6 +11583,26 @@ pub(crate) fn run_with(
     let first_start = !options_txt.exists();
     #[allow(unused_mut)]
     let mut early_settings = Settings::load(&options_txt);
+    // Starling zh build: the language itself is Chinese, not a translation layer over English. A
+    // start that still has another language saved (an older build's default) switches once; a
+    // player who picks one in Options afterwards keeps it. The marker sits in the app's own files.
+    #[cfg(target_os = "android")]
+    if early_settings.language != "zh_cn"
+        && let Some(private) = std::env::var_os("HORIZON_PRIVATE")
+    {
+        let marker = std::path::Path::new(&private).join("language-zh-cn");
+        if !marker.exists() {
+            log::info!(
+                "Horizon: language {} -> zh_cn, once",
+                early_settings.language
+            );
+            early_settings.language = "zh_cn".to_owned();
+            early_settings.save(&options_txt);
+            if let Err(e) = std::fs::write(&marker, b"") {
+                log::warn!("Horizon: {}: {e}", marker.display());
+            }
+        }
+    }
     // A phone's first start: settings for what it can take, saved before anything reads them.
     #[cfg(target_os = "android")]
     if first_start && let Some(tier) = horizon_client::system_stats::Tier::here() {

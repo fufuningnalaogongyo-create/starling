@@ -1625,6 +1625,12 @@ pub fn main(
             log::info!("{note}");
         }
         winit::platform::android::set_input_hook(input::hook);
+        // Starling zh build: the launcher speaks the chosen language too. Its own keys are
+        // Horizon's, embedded in the binary (no prepared resources needed here), but nothing
+        // installed a language before it drew, so every keyed label fell back to its English
+        // text. Chinese is the build's language: set it once, and the player's own pick in the
+        // game's Options still replaces it.
+        crate::lang::set(crate::lang::Language::load(&[], crate::lang::DEFAULT));
         crate::ha_launcher::run(android_app(), folder);
         finish_and_exit()
     }
